@@ -1,0 +1,66 @@
+name: Daily Commodity Forecast
+
+on:
+  schedule:
+    # 12:30 PM IST = 07:00 UTC. Change if your normal data-entry timing changes.
+    - cron: "0 7 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  forecast:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Write service account file
+        shell: bash
+        run: |
+          mkdir -p credentials logs output
+          printf '%s' '${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}' > credentials/service_account.json
+
+      - name: Run forecasting engine
+        env:
+          SOURCE_TYPE: google_sheet
+          GOOGLE_SHEET_URL: ${{ secrets.GOOGLE_SHEET_URL }}
+          GOOGLE_WORKSHEET: Daily_Data
+          GOOGLE_SERVICE_ACCOUNT_FILE: credentials/service_account.json
+          DATE_COLUMN: Date
+          FX_COLUMN: Currency USD RBI
+          SERIES_COLUMNS: PFAD|USD=PFAD (CNF $);Soyabean|USD=Soyabean (CNF $);Sunflower CNF - Russia|USD=Sunflower- (CNF $) (Russia);Sunflower CNF - Argentina|USD=Sunflower - (CNF $) (Argentina);CPO|USD=CPO (CNF $);Castor Oil - Sunvin|INR=Castor Oil Sunvin- Rs/MT;USD/INR|FX=Currency USD RBI
+          GOOGLE_FORECAST_WORKSHEET: Forecast_Output
+          GOOGLE_MODEL_WORKSHEET: Model_Performance
+          GOOGLE_DASHBOARD_WORKSHEET: Dashboard_Chart
+          GOOGLE_HISTORY_WORKSHEET: Forecast_History
+          GOOGLE_RUNLOG_WORKSHEET: Run_Log
+          BACKTEST_STEP: "5"
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            python run_forecast.py --trigger manual
+          else
+            python run_forecast.py --trigger scheduled
+          fi
+
+      - name: Upload run logs and generated outputs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: commodity-forecast-run-${{ github.run_number }}
+          path: |
+            logs/
+            output/
+          if-no-files-found: warn
+          retention-days: 30
