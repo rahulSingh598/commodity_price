@@ -2,8 +2,8 @@ name: Daily Commodity Forecast
 
 on:
   schedule:
-    # 12:30 PM IST = 07:00 UTC. Change if your normal data-entry timing changes.
-    - cron: "0 7 * * 1-5"
+    # 8:30 AM IST = 03:00 UTC, daily
+    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
